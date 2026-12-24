@@ -8,7 +8,7 @@
 
 ## 运行
 
-1. 下载并解压 `环带斗牌自动记牌器-Windows-x64.zip`
+1. 下载并解压 `endfield-band-uprising-counter-win64.zip`
 2. 保持文件夹完整，双击 `环带斗牌自动记牌器.exe`
 3. 在发牌或抢地主阶段打开；保持环带斗牌窗口完整可见
 

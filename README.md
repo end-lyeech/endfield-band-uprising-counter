@@ -3,7 +3,7 @@
 《明日方舟：终末地》里「环带斗牌」（斗地主玩法）的 Windows 桌面软件。  
 **它自己看屏幕、自己认牌、自己记牌**，不需要录入牌面，也不会点击鼠标或操作游戏。
 
-> **下载 Windows 版：** 打开 [Releases](https://github.com/end-lyeech/endfield-band-uprising-counter/releases/latest)，下载最新的 `环带斗牌自动记牌器-Windows-x64.zip`，解压后双击 `环带斗牌自动记牌器.exe`。
+> **下载 Windows 版：** 打开 [Releases](https://github.com/end-lyeech/endfield-band-uprising-counter/releases/latest)，下载最新的 `endfield-band-uprising-counter-win64.zip`，解压后双击 `环带斗牌自动记牌器.exe`。
 
 ## 功能
 
@@ -17,7 +17,7 @@
 
 ## 直接运行
 
-1. 从 [Releases](https://github.com/end-lyeech/endfield-band-uprising-counter/releases/latest) 下载 `环带斗牌自动记牌器-Windows-x64.zip`。
+1. 从 [Releases](https://github.com/end-lyeech/endfield-band-uprising-counter/releases/latest) 下载 `endfield-band-uprising-counter-win64.zip`。
 2. 解压，保持文件夹完整（exe、`autocounter/`、`.deps/` 等放在一起）。
 3. 双击 `环带斗牌自动记牌器.exe`。
 4. 让游戏窗口完整可见；建议**无边框窗口 / 窗口化**，不要用独占全屏。16:9 和 16:10 的 1280×720 以上窗口都支持。
