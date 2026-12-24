@@ -1,0 +1,6 @@
+# 用于重新创建 .deps 或自行搭建 Python 3.12 环境；正常使用桌面 exe 不需要 pip。
+onnxruntime==1.32.0
+opencv-python-headless==5.1.0.95
+mss==10.2.0
+numpy>=2.3.5
+Pillow>=12.0.0

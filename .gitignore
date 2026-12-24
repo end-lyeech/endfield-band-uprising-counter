@@ -1,0 +1,31 @@
+# 本地依赖与构建产物：不要提交到源码仓库
+.deps/
+.python/
+.venv/
+.tmp-pip/
+dist/
+*.exe
+*.zip
+/环带斗牌自动记牌器/
+
+# Python 缓存
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# 启动器日志与临时文件
+launcher/last_launch.log
+*.log
+*.tmp
+
+# 系统文件
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# 游戏截图：源码仓库不收录（保留本地文件，Release 附件中另有完整软件包）
+/reference/
+/tests/fixtures/*.jpg
+/tests/fixtures/*.jpeg
+/tests/fixtures/*.png
+/docs/screenshots/
