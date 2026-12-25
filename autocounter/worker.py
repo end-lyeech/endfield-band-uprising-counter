@@ -93,6 +93,8 @@ class MonitorWorker(threading.Thread):
             "hwnd": target.hwnd,
             "title": target.title,
             "label": target.label,
+            "left": target.left,
+            "top": target.top,
             "width": target.width,
             "height": target.height,
             "kind": target.kind,

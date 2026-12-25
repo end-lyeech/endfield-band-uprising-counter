@@ -14,6 +14,7 @@ from .capture import (
     CaptureWindow,
     list_capture_windows,
 )
+from .overlay import CompactOverlay
 from .tracker import SEAT_LABELS, TrackerSnapshot, counts_text
 from .worker import MonitorWorker
 
@@ -72,6 +73,7 @@ class AutoCounterApp:
         self._last_history_sig = None
         self._poll_after_id = None
         self._source_dialog: tk.Toplevel | None = None
+        self._status_visual = ("● 正在启动", "#172213", LIME)
 
         root.title(APP_TITLE)
         root.configure(bg=BG)
@@ -86,8 +88,15 @@ class AutoCounterApp:
         self._place_window()
         self._build_styles()
         self._build_ui()
+        self.overlay = CompactOverlay(
+            self.root,
+            self.f_ui_family,
+            self.f_display_family,
+            on_hide=self._overlay_hidden,
+        )
 
         root.protocol("WM_DELETE_WINDOW", self.close)
+        root.bind("<F7>", lambda _event: self.toggle_overlay())
         root.bind("<F8>", lambda _event: self.toggle_pause())
         root.bind("<F9>", lambda _event: self.reset_deal())
         root.bind("<F10>", lambda _event: self.open_source_dialog())
@@ -238,6 +247,8 @@ class AutoCounterApp:
         self.reset_button.pack(side="left", padx=self.px(3))
         self.source_button = self._button(controls, "选择窗口", self.open_source_dialog, small=True)
         self.source_button.pack(side="left", padx=self.px(3))
+        self.overlay_button = self._button(controls, "显示悬浮", self.toggle_overlay, small=True)
+        self.overlay_button.pack(side="left", padx=self.px(3))
 
         # --- four summary cards ----------------------------------------------
         stats = tk.Frame(main, bg=BG)
@@ -729,6 +740,8 @@ class AutoCounterApp:
             text, bg, fg = "● 准备中", "#1b231c", MUTED
         self.status_pill.configure(text=text, bg=bg, fg=fg)
         self.pause_button.configure(text="继续" if self.paused else "暂停")
+        self._status_visual = (text, bg, fg)
+        self._refresh_overlay()
 
         if self.error_message:
             self.source_label.configure(text=self.error_message, fg=ROSE)
@@ -760,7 +773,7 @@ class AutoCounterApp:
             detail, detail_fg = "等待地主和底牌确定；此时不需要手动操作。", MUTED
         else:
             detail, detail_fg = (
-                "只读屏幕，不会阻止系统录屏；请让游戏窗口在前台并完整可见，记牌器不要盖住牌桌。",
+                "只读屏幕，不会阻止系统录屏；点“显示悬浮”打开置顶余牌条，它会自动放在牌桌右上角的安全空位。",
                 FAINT,
             )
         self.detail_label.configure(text=detail, fg=detail_fg)
@@ -790,6 +803,46 @@ class AutoCounterApp:
             self._start_worker()
         self._apply_snapshot()
         self._update_status()
+
+    # ------------------------------------------------------------- floating HUD
+    def _overlay_hidden(self) -> None:
+        try:
+            self.overlay_button.configure(text="显示悬浮")
+        except Exception:
+            pass
+
+    def toggle_overlay(self) -> None:
+        if self.overlay.visible:
+            self.overlay.hide()
+            return
+        self.overlay.show()
+        self.overlay_button.configure(text="隐藏悬浮")
+        self._refresh_overlay()
+
+    def _overlay_target_rect(self) -> tuple[int, int, int, int]:
+        target = self.target
+        if target and target.get("width") and target.get("height"):
+            return (
+                int(target.get("left", 0)),
+                int(target.get("top", 0)),
+                int(target["width"]),
+                int(target["height"]),
+            )
+        return 0, 0, self.root.winfo_screenwidth(), self.root.winfo_screenheight()
+
+    def _refresh_overlay(self) -> None:
+        overlay = getattr(self, "overlay", None)
+        if overlay is None or not overlay.visible:
+            return
+        left, top, width, height = self._overlay_target_rect()
+        overlay.render(
+            self.snapshot,
+            self._status_visual,
+            left,
+            top,
+            width,
+            height,
+        )
 
     def open_source_dialog(self) -> None:
         if self._source_dialog is not None and self._source_dialog.winfo_exists():

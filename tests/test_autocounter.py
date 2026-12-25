@@ -16,6 +16,7 @@ import numpy as np
 from autocounter.tracker import AutoCounter, cards_text
 from autocounter.vendor.wb.ddz.rules import cards, counts, sub
 from autocounter.worker import TableReader
+from autocounter.overlay import overlay_rect
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 USER_SHOT = ROOT / "reference" / "scene.jpg"
@@ -247,18 +248,40 @@ class AutonomousCounterTests(unittest.TestCase):
         self.assertEqual(snapshot.hand_count, 0)
         self.assertIn("已出完手牌", snapshot.detail)
 
+    def test_floating_hud_footprint_does_not_change_recognized_frames(self):
+        """The top-right HUD must sit outside every ROI the reader uses."""
+        reader = TableReader()
+        for path in [USER_SHOT, *[FIXTURES / name for name in REQUIRED_SHOTS]]:
+            original = read_image(path)
+            height, width = original.shape[:2]
+            x, y, w, h = overlay_rect(0, 0, width, height)
+            marked = original.copy()
+            # A vivid block is deliberately harsher than the real dark HUD.
+            marked[y:y + h, x:x + w] = (30, 245, 190)
+            reader.reset_seen()
+            before = reader.read(original)
+            reader.reset_seen()
+            after = reader.read(marked)
+            self.assertIsNotNone(before, f"{path.name}: baseline failed")
+            self.assertIsNotNone(after, f"{path.name}: HUD footprint broke table detection")
+            self.assertEqual(before, after, f"{path.name}: HUD footprint changed recognition")
+
 
 class RecordingCompatibilityTests(unittest.TestCase):
-    """v1.0.1 regression guard: the app must not block Windows screen recording."""
+    """v1.0.2 guard: topmost HUD must not block Windows screen recording."""
 
     def test_production_code_does_not_opt_out_of_screen_capture(self):
         sources = "\n".join(
             (ROOT / "autocounter" / name).read_text(encoding="utf-8")
-            for name in ("capture.py", "gui.py", "worker.py")
+            for name in ("capture.py", "gui.py", "worker.py", "overlay.py")
         )
         self.assertNotIn("SetWindowDisplayAffinity", sources)
         self.assertNotIn("WDA_EXCLUDEFROMCAPTURE", sources)
-        self.assertNotIn('"-topmost"', sources)
+
+    def test_floating_hud_is_topmost_without_window_capture_exclusion(self):
+        source = (ROOT / "autocounter" / "overlay.py").read_text(encoding="utf-8")
+        self.assertIn('win.attributes("-topmost", True)', source)
+        self.assertNotIn("SetWindowDisplayAffinity", source)
 
 
 if __name__ == "__main__":
