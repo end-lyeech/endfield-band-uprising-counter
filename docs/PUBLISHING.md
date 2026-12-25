@@ -46,7 +46,7 @@ docs/screenshots/*.png    软件界面截图
    git push
    ```
 
-3. 将新的 Windows 软件包（本地 `dist\环带斗牌自动记牌器-Windows-x64.zip`，上传为 Release 附件 `endfield-band-uprising-counter-win64.zip`）上传到 GitHub 的 **Releases**，标签使用新版本号，例如 `v1.0.2`；不要把 zip 直接提交进 Git。GitHub 会清理附件名中的中文，所以 Release 附件使用英文名。
+3. 将新的 Windows 软件包（本地 `dist\环带斗牌自动记牌器-Windows-x64.zip`，上传为 Release 附件 `endfield-band-uprising-counter-win64.zip`）上传到 GitHub 的 **Releases**，标签使用新版本号，例如 `v1.0.3`；不要把 zip 直接提交进 Git。GitHub 会清理附件名中的中文，所以 Release 附件使用英文名。
 
 4. 如果游戏更新导致牌面或布局变化，先在完整本地环境中重新采集截图并校准 `autocounter/layouts.py`、`autocounter/vendor/wb/`；纯代码仓库没有截图时，截图相关回归测试会自动跳过。
 

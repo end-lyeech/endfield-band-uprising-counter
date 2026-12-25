@@ -6,6 +6,7 @@ exposes a display-friendly snapshot; it never reads game memory or sends input.
 """
 from __future__ import annotations
 
+import copy
 from dataclasses import dataclass, field
 
 from .vendor.wb.ddz.rules import N, NAMES, NONE
@@ -56,6 +57,24 @@ def _play_kind(values) -> str:
             return "pass"
         return "unreadable"
     return "none"
+
+
+def infer_landlord_from_start_frame(view) -> int | None:
+    """Recover the landlord from 17/17/20 starting hands if the badge was misread.
+
+    At the moment bidding ends exactly one player has 20 cards (the three
+    bottom cards went to the landlord) and the other two have 17.  This is
+    only a fallback for a single clean opening frame; the normal path still
+    uses the badge result from the screen reader.
+    """
+    if view.landlord is not None or view.hand is None or view.cards is None or view.bottom is None:
+        return None
+    left = [view.left.get(seat) for seat in range(3)]
+    if any(value is None for value in left) or sum(view.cards) != left[0]:
+        return None
+    if sorted(left) != [17, 17, 20]:
+        return None
+    return left.index(20)
 
 
 @dataclass
@@ -109,15 +128,45 @@ class AutoCounter:
         self.watch = Watch()
         self.view = None
         self.frames = 0
+        self.inferred_landlord: int | None = None
 
     def reset(self) -> None:
         self.watch = Watch()
         self.view = None
         self.frames = 0
+        self.inferred_landlord = None
 
     def update(self, view) -> TrackerSnapshot:
+        # A visible landlord/farmer badge is the start signal.  Do not wait
+        # for two identical count frames: the first play can already be on
+        # screen by the next 0.45 s scan.  Watch still validates that the
+        # hand has a legal 17/20-card starting shape before opening a book.
+        if view.landlord is None and self.watch.book is not None:
+            # The badge can flicker for one frame (hover, animation, reading
+            # noise).  Keep using the already known landlord of this book.
+            view = copy.copy(view)
+            view.landlord = int(self.watch.lord)
+            self.inferred_landlord = None
+        if view.landlord is None:
+            hinted = infer_landlord_from_start_frame(view)
+            if hinted is not None:
+                view = copy.copy(view)
+                view.landlord = hinted
+                self.inferred_landlord = hinted
+        else:
+            self.inferred_landlord = None
         self.view = view
         self.frames += 1
+        if view.landlord is not None:
+            left = tuple(view.left.get(seat) for seat in range(3))
+            if None not in left:
+                book = self.watch.book
+                new_landlord = self.watch.lord is not None and view.landlord != self.watch.lord
+                if book is None or book.over is not None or new_landlord:
+                    # Let Watch try to open from this single frame instead of
+                    # returning early on its "steady counts" gate.  This is
+                    # what makes the role badge itself the start signal.
+                    self.watch.before = left
         self.watch(view)
         return self.snapshot()
 
@@ -159,7 +208,7 @@ class AutoCounter:
                 s.warnings.append(f"{SEAT_LABELS[seat]}出牌暂未读清")
 
         book = w.book
-        if v.landlord is None:
+        if v.landlord is None and book is None:
             s.stage = "bidding"
             s.headline = "抢地主阶段"
             s.detail = "等待地主身份和底牌确定"
@@ -236,4 +285,6 @@ class AutoCounter:
             s.headline = "自动记牌中"
             s.detail = "按画面变化自动记入每一手"
         s.notes = list(w.notes[-4:])
+        if self.inferred_landlord is not None and s.landlord == self.inferred_landlord:
+            s.notes.append("地主标志未读清，按起手牌数推断")
         return s

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ctypes
+import os
 import queue
 import time
 import tkinter as tk
@@ -93,6 +94,8 @@ class AutoCounterApp:
             self.f_ui_family,
             self.f_display_family,
             on_hide=self._overlay_hidden,
+            state_path=self._overlay_state_path(),
+            on_position_changed=self._refresh_overlay,
         )
 
         root.protocol("WM_DELETE_WINDOW", self.close)
@@ -773,7 +776,7 @@ class AutoCounterApp:
             detail, detail_fg = "等待地主和底牌确定；此时不需要手动操作。", MUTED
         else:
             detail, detail_fg = (
-                "只读屏幕，不会阻止系统录屏；点“显示悬浮”打开置顶余牌条，它会自动放在牌桌右上角的安全空位。",
+                "只读屏幕，不会阻止系统录屏；点“显示悬浮”打开可拖动的置顶余牌条，默认停在牌桌右上角安全空位。",
                 FAINT,
             )
         self.detail_label.configure(text=detail, fg=detail_fg)
@@ -805,6 +808,13 @@ class AutoCounterApp:
         self._update_status()
 
     # ------------------------------------------------------------- floating HUD
+    def _overlay_state_path(self) -> Path:
+        override = os.environ.get("AUTOCOUNTER_OVERLAY_STATE")
+        if override:
+            return Path(override)
+        local = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+        return Path(local) / "EndfieldBandUprisingCounter" / "overlay.json"
+
     def _overlay_hidden(self) -> None:
         try:
             self.overlay_button.configure(text="显示悬浮")

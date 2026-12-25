@@ -16,7 +16,7 @@ import numpy as np
 from autocounter.tracker import AutoCounter, cards_text
 from autocounter.vendor.wb.ddz.rules import cards, counts, sub
 from autocounter.worker import TableReader
-from autocounter.overlay import overlay_rect
+from autocounter.overlay import overlay_overlaps_reading_area, overlay_rect
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 USER_SHOT = ROOT / "reference" / "scene.jpg"
@@ -132,6 +132,52 @@ class AutonomousCounterTests(unittest.TestCase):
         self.assertEqual(playing.outside["4"], 2, "3 cards were outside before landlord played one 4")
         self.assertEqual(playing.notes, [])
         self.assertEqual(playing.warnings, [])
+
+    def test_landlord_badge_starts_on_first_frame_with_landlord_or_farmer(self):
+        """No waiting for two identical count frames: the role badge is the start signal."""
+        landlord_view = self.user_view()
+        landlord_counter = AutoCounter()
+        started = landlord_counter.update(landlord_view)  # one single frame
+        self.assertTrue(started.book_ready)
+        self.assertEqual(started.stage, "playing")
+        self.assertEqual(started.landlord, 0)
+        self.assertEqual(started.my_role, 0)
+        self.assertEqual(started.outside_total, 34)
+
+        reader = TableReader()
+        reader.reset_seen()
+        farmer_view = reader.read(read_image(FIXTURES / "00342.jpg"))
+        farmer_counter = AutoCounter()
+        started_farmer = farmer_counter.update(farmer_view)  # one frame, first play already on screen
+        self.assertTrue(started_farmer.book_ready)
+        self.assertEqual(started_farmer.landlord, 2)
+        self.assertEqual(started_farmer.my_role, 1)
+        self.assertEqual(started_farmer.history_len, 1)
+        self.assertEqual(started_farmer.history[0]["seat_label"], "右家")
+        self.assertEqual(started_farmer.history[0]["text"], "4")
+
+    def test_landlord_can_be_inferred_from_a_20_card_starting_hand(self):
+        """If the badge is not read on that frame, 17/17/20 starting hands identify the landlord."""
+        view = self.user_view()
+        view.landlord = None
+        counter = AutoCounter()
+        snapshot = counter.update(view)
+        self.assertTrue(snapshot.book_ready)
+        self.assertEqual(snapshot.landlord, 0)
+        self.assertEqual(snapshot.my_role, 0)
+        self.assertIn("地主标志未读清，按起手牌数推断", snapshot.notes)
+
+    def test_badge_flicker_after_opening_does_not_drop_the_book(self):
+        view = self.user_view()
+        counter = AutoCounter()
+        self.assertTrue(counter.update(view).book_ready)
+        flicker = copy.deepcopy(counter.view)
+        flicker.landlord = None
+        snapshot = counter.update(flicker)
+        self.assertTrue(snapshot.book_ready)
+        self.assertEqual(snapshot.stage, "playing")
+        self.assertEqual(snapshot.landlord, 0)
+        self.assertEqual(snapshot.my_role, 0)
 
     def test_mid_game_start_does_not_invent_a_ledger(self):
         """A frame from the middle of a deal cannot recover earlier plays, so it waits."""
@@ -254,17 +300,18 @@ class AutonomousCounterTests(unittest.TestCase):
         for path in [USER_SHOT, *[FIXTURES / name for name in REQUIRED_SHOTS]]:
             original = read_image(path)
             height, width = original.shape[:2]
-            x, y, w, h = overlay_rect(0, 0, width, height)
-            marked = original.copy()
-            # A vivid block is deliberately harsher than the real dark HUD.
-            marked[y:y + h, x:x + w] = (30, 245, 190)
             reader.reset_seen()
             before = reader.read(original)
-            reader.reset_seen()
-            after = reader.read(marked)
             self.assertIsNotNone(before, f"{path.name}: baseline failed")
-            self.assertIsNotNone(after, f"{path.name}: HUD footprint broke table detection")
-            self.assertEqual(before, after, f"{path.name}: HUD footprint changed recognition")
+            x, y, w, h = overlay_rect(0, 0, width, height)
+            for label, pos in (("default", (x, y)), ("top-left", (0, 0))):
+                marked = original.copy()
+                # A vivid block is deliberately harsher than the real dark HUD.
+                marked[pos[1]:pos[1] + h, pos[0]:pos[0] + w] = (30, 245, 190)
+                reader.reset_seen()
+                after = reader.read(marked)
+                self.assertIsNotNone(after, f"{path.name}: {label} HUD footprint broke table detection")
+                self.assertEqual(before, after, f"{path.name}: {label} HUD footprint changed recognition")
 
 
 class RecordingCompatibilityTests(unittest.TestCase):
@@ -282,6 +329,30 @@ class RecordingCompatibilityTests(unittest.TestCase):
         source = (ROOT / "autocounter" / "overlay.py").read_text(encoding="utf-8")
         self.assertIn('win.attributes("-topmost", True)', source)
         self.assertNotIn("SetWindowDisplayAffinity", source)
+
+
+class OverlayPlacementTests(unittest.TestCase):
+    def test_default_hud_positions_are_outside_reading_areas(self):
+        for width, height in ((1280, 720), (1280, 800), (960, 600), (2560, 1600)):
+            x, y, w, h = overlay_rect(0, 0, width, height)
+            self.assertFalse(
+                overlay_overlaps_reading_area(x, y, w, h, 0, 0, width, height),
+                f"{width}x{height}: default HUD overlaps a recognised region",
+            )
+
+    def test_drag_onto_cards_or_counts_is_treated_as_unsafe(self):
+        for x, y in ((350, 400), (600, 80), (900, 300), (50, 300)):
+            self.assertTrue(
+                overlay_overlaps_reading_area(x, y, 460, 124, 0, 0, 1280, 800),
+                f"position ({x}, {y}) should be unsafe",
+            )
+
+    def test_top_side_slots_and_places_outside_the_game_are_allowed(self):
+        self.assertFalse(overlay_overlaps_reading_area(10, 10, 460, 124, 0, 0, 1280, 800))
+        self.assertFalse(overlay_overlaps_reading_area(10, 1000, 460, 124, 0, 0, 1280, 800))
+        self.assertFalse(overlay_overlaps_reading_area(-500, 100, 460, 124, 0, 0, 1280, 800))
+        # Small adjustments inside the top-right safe band stay allowed.
+        self.assertFalse(overlay_overlaps_reading_area(815, 60, 460, 124, 0, 0, 1280, 800))
 
 
 if __name__ == "__main__":
