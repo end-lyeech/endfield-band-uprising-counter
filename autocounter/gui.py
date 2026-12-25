@@ -12,7 +12,6 @@ from tkinter import font as tkfont
 from .capture import (
     APP_TITLE,
     CaptureWindow,
-    exclude_own_window_from_capture,
     list_capture_windows,
 )
 from .tracker import SEAT_LABELS, TrackerSnapshot, counts_text
@@ -93,7 +92,6 @@ class AutoCounterApp:
         root.bind("<F9>", lambda _event: self.reset_deal())
         root.bind("<F10>", lambda _event: self.open_source_dialog())
         root.update_idletasks()
-        exclude_own_window_from_capture(root)
         self.exclude_hwnd = self._root_hwnd()
         self._start_worker()
         self._apply_snapshot()
@@ -240,23 +238,6 @@ class AutoCounterApp:
         self.reset_button.pack(side="left", padx=self.px(3))
         self.source_button = self._button(controls, "选择窗口", self.open_source_dialog, small=True)
         self.source_button.pack(side="left", padx=self.px(3))
-        self.topmost_var = tk.BooleanVar(value=False)
-        tk.Checkbutton(
-            controls,
-            text="置顶悬浮",
-            variable=self.topmost_var,
-            command=self.toggle_topmost,
-            bg=BG,
-            fg=TEXT_SOFT,
-            activebackground=BG,
-            activeforeground=TEXT,
-            selectcolor=PANEL_2,
-            highlightthickness=0,
-            bd=0,
-            font=self._font("ui", 8),
-            cursor="hand2",
-            takefocus=False,
-        ).pack(side="left", padx=(self.px(5), 0))
 
         # --- four summary cards ----------------------------------------------
         stats = tk.Frame(main, bg=BG)
@@ -438,7 +419,7 @@ class AutoCounterApp:
         self.source_label.pack(anchor="w")
         self.detail_label = self._label(
             status,
-            "保持环带斗牌窗口完整可见；本软件不会点击、移动鼠标或修改游戏。",
+            "保持环带斗牌窗口完整可见；本软件不会阻止系统录屏，也不会点击或修改游戏。",
             bg=BG,
             fg=FAINT,
             font=self._font("ui", 8),
@@ -778,7 +759,10 @@ class AutoCounterApp:
         elif s.stage == "bidding":
             detail, detail_fg = "等待地主和底牌确定；此时不需要手动操作。", MUTED
         else:
-            detail, detail_fg = "只读屏幕，不会点击或修改游戏；窗口被挡住或最小化时无法识别。", FAINT
+            detail, detail_fg = (
+                "只读屏幕，不会阻止系统录屏；请让游戏窗口在前台并完整可见，记牌器不要盖住牌桌。",
+                FAINT,
+            )
         self.detail_label.configure(text=detail, fg=detail_fg)
 
     # --------------------------------------------------------------- actions
@@ -806,12 +790,6 @@ class AutoCounterApp:
             self._start_worker()
         self._apply_snapshot()
         self._update_status()
-
-    def toggle_topmost(self) -> None:
-        try:
-            self.root.attributes("-topmost", bool(self.topmost_var.get()))
-        except Exception:
-            pass
 
     def open_source_dialog(self) -> None:
         if self._source_dialog is not None and self._source_dialog.winfo_exists():

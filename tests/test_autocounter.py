@@ -248,5 +248,18 @@ class AutonomousCounterTests(unittest.TestCase):
         self.assertIn("已出完手牌", snapshot.detail)
 
 
+class RecordingCompatibilityTests(unittest.TestCase):
+    """v1.0.1 regression guard: the app must not block Windows screen recording."""
+
+    def test_production_code_does_not_opt_out_of_screen_capture(self):
+        sources = "\n".join(
+            (ROOT / "autocounter" / name).read_text(encoding="utf-8")
+            for name in ("capture.py", "gui.py", "worker.py")
+        )
+        self.assertNotIn("SetWindowDisplayAffinity", sources)
+        self.assertNotIn("WDA_EXCLUDEFROMCAPTURE", sources)
+        self.assertNotIn('"-topmost"', sources)
+
+
 if __name__ == "__main__":
     unittest.main()

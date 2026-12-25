@@ -102,7 +102,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.version:
-        print("环带斗牌自动记牌器 1.0.0")
+        from . import __version__
+
+        print(f"环带斗牌自动记牌器 {__version__}")
         return 0
     if args.image:
         try:

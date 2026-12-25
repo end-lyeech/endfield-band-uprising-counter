@@ -193,20 +193,3 @@ class ScreenCapture:
         if self._monitor is not None:
             result.append(self._monitor)
         return result
-
-
-def exclude_own_window_from_capture(root) -> bool:
-    """Ask DWM to hide this Tk window from screen capture (WDA_EXCLUDEFROMCAPTURE)."""
-    try:
-        root.update_idletasks()
-        user32 = ctypes.windll.user32
-        user32.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
-        user32.GetAncestor.restype = wintypes.HWND
-        user32.SetWindowDisplayAffinity.argtypes = [wintypes.HWND, wintypes.DWORD]
-        user32.SetWindowDisplayAffinity.restype = wintypes.BOOL
-        hwnd = user32.GetAncestor(int(root.winfo_id()), 2)  # GA_ROOT
-        if not hwnd:
-            hwnd = int(root.winfo_id())
-        return bool(user32.SetWindowDisplayAffinity(hwnd, 0x11))
-    except Exception:
-        return False
