@@ -7,6 +7,7 @@ import time
 
 from .capture import CaptureWindow, ScreenCapture, candidate_from_hwnd
 from .layouts import aspect_kind
+from .start_banner import looks_like_start_banner
 from .tracker import AutoCounter
 
 
@@ -184,6 +185,7 @@ class MonitorWorker(threading.Thread):
                     candidates = candidates[:7]
 
                 found = None
+                banner_target = None
                 for candidate in candidates:
                     try:
                         image = capture.grab(candidate)
@@ -199,6 +201,8 @@ class MonitorWorker(threading.Thread):
                         continue
                     elapsed_ms = (time.perf_counter() - started) * 1000.0
                     if view is None:
+                        if banner_target is None and looks_like_start_banner(image):
+                            banner_target = candidate
                         continue
                     snapshot = self.counter.update(view)
                     self._locked = candidate
@@ -221,6 +225,19 @@ class MonitorWorker(threading.Thread):
                                 "left": dict(view.left),
                                 "bottom_visible": view.bottom is not None,
                             },
+                        }
+                    )
+                elif banner_target is not None:
+                    # The 「对局开始」 splash dims the table, so no View can
+                    # be read while it is visible.  Use the banner itself as
+                    # the start signal and keep watching this game window.
+                    self._locked = banner_target
+                    scanning = 0
+                    self._emit(
+                        {
+                            "type": "start_banner",
+                            "target": self._target_payload(banner_target),
+                            "message": "已检测到「对局开始」横幅，等待进入出牌阶段…",
                         }
                     )
                 else:

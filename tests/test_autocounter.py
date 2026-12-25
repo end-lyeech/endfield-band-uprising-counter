@@ -17,9 +17,11 @@ from autocounter.tracker import AutoCounter, cards_text
 from autocounter.vendor.wb.ddz.rules import cards, counts, sub
 from autocounter.worker import TableReader
 from autocounter.overlay import overlay_overlaps_reading_area, overlay_rect
+from autocounter.start_banner import looks_like_start_banner, start_banner_bounds
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 USER_SHOT = ROOT / "reference" / "scene.jpg"
+START_SHOT = ROOT / "reference" / "start-banner.jpg"
 NAMES = ("3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A", "2", "小王", "大王")
 REQUIRED_SHOTS = ("00276.jpg", "00342.jpg", "01052.jpg", "02496.jpg", "03089.jpg", "live-chosen-8.jpg")
 SCREENSHOTS_AVAILABLE = USER_SHOT.exists() and all((FIXTURES / name).exists() for name in REQUIRED_SHOTS)
@@ -329,6 +331,53 @@ class RecordingCompatibilityTests(unittest.TestCase):
         source = (ROOT / "autocounter" / "overlay.py").read_text(encoding="utf-8")
         self.assertIn('win.attributes("-topmost", True)', source)
         self.assertNotIn("SetWindowDisplayAffinity", source)
+
+
+@unittest.skipUnless(START_SHOT.exists(), "start-banner screenshot is not in the source repository")
+class StartBannerTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.image = read_image(START_SHOT)
+
+    def test_start_banner_is_detected_while_the_table_is_dimmed(self):
+        bounds = start_banner_bounds(self.image)
+        self.assertIsNotNone(bounds)
+        y0, y1 = bounds
+        self.assertGreater(y1 - y0, self.image.shape[0] * 0.08)
+        self.assertTrue(looks_like_start_banner(self.image))
+        reader = TableReader()
+        reader.reset_seen()
+        self.assertIsNone(reader.read(self.image), "the dimmed banner frame should need the banner signal")
+
+    def test_other_table_screens_do_not_look_like_the_start_banner(self):
+        paths = [USER_SHOT, *[FIXTURES / name for name in REQUIRED_SHOTS]]
+        for path in paths:
+            if path.exists():
+                self.assertFalse(looks_like_start_banner(read_image(path)), path.name)
+
+    def test_after_the_banner_disappears_the_start_frame_opens_the_ledger(self):
+        y0, y1 = start_banner_bounds(self.image)
+        # The real game restores full brightness when the splash fades.  The
+        # supplied screenshot was taken while the dimmer was active, so undo
+        # that dimming and remove the banner band to emulate the next frame.
+        restored = cv2.convertScaleAbs(self.image, alpha=2.2, beta=0)
+        restored[y0:y1] = 0
+        reader = TableReader()
+        reader.reset_seen()
+        view = reader.read(restored)
+        self.assertIsNotNone(view)
+        self.assertIsNone(view.landlord)
+        self.assertEqual(view.left, {0: 20, 1: 17, 2: 17})
+        self.assertEqual(sum(view.cards), 20)
+        self.assertIsNotNone(view.bottom)
+        counter = AutoCounter()
+        snapshot = counter.update(view)
+        self.assertTrue(snapshot.book_ready)
+        self.assertEqual(snapshot.stage, "playing")
+        self.assertEqual(snapshot.landlord, 0)
+        self.assertEqual(snapshot.my_role, 0)
+        self.assertEqual(snapshot.outside_total, 34)
+        self.assertEqual(snapshot.hand_count, 20)
 
 
 class OverlayPlacementTests(unittest.TestCase):

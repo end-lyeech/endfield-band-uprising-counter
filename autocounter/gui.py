@@ -66,6 +66,7 @@ class AutoCounterApp:
         self.worker_alive = False
         self.paused = False
         self.no_table = True
+        self.start_banner = False
         self.status_message = "正在启动屏幕监测…"
         self.error_message = ""
         self.target: dict | None = None
@@ -546,6 +547,7 @@ class AutoCounterApp:
         self.worker_alive = True
         self.worker.start()
         self.no_table = True
+        self.start_banner = False
         self.error_message = ""
         self.status_message = "正在加载本地识别模型…"
         self.target = None
@@ -565,11 +567,20 @@ class AutoCounterApp:
                 self.target = event["target"]
                 self.read_ms = float(event.get("read_ms", 0.0))
                 self.no_table = False
+                self.start_banner = False
                 self.error_message = ""
                 self.status_message = ""
                 changed = True
+            elif kind == "start_banner":
+                self.start_banner = True
+                self.no_table = True
+                self.target = event.get("target")
+                self.status_message = event.get("message", "已检测到「对局开始」横幅")
+                self.error_message = ""
+                changed = True
             elif kind == "no_table":
                 self.no_table = True
+                self.start_banner = False
                 self.status_message = event.get("message", "没有检测到牌桌")
                 changed = True
             elif kind == "status":
@@ -579,6 +590,7 @@ class AutoCounterApp:
                 self.snapshot = TrackerSnapshot()
                 self.status_message = event.get("message", "")
                 self.no_table = True
+                self.start_banner = False
                 self.target = None
                 changed = True
             elif kind == "error":
@@ -729,6 +741,8 @@ class AutoCounterApp:
                 text, bg, fg = "● 已停止", "#2b1a18", ROSE
         elif self.paused:
             text, bg, fg = "● 已暂停", "#2e2615", AMBER
+        elif self.start_banner:
+            text, bg, fg = "● 对局开始", "#172213", LIME
         elif self.no_table:
             text, bg, fg = "● 等待牌桌", "#17242a", CYAN
         elif s.stage == "playing":
@@ -750,7 +764,12 @@ class AutoCounterApp:
             self.source_label.configure(text=self.error_message, fg=ROSE)
             self.detail_label.configure(text="请检查依赖文件或重新启动；也可以点击“选择窗口”重新指定来源。", fg=ROSE)
             return
-        if self.paused:
+        if self.start_banner:
+            self.source_label.configure(
+                text="已检测到「对局开始」横幅，等待进入出牌阶段…",
+                fg=LIME,
+            )
+        elif self.paused:
             self.source_label.configure(text="已暂停 · 当前显示最后一次识别结果", fg=AMBER)
         elif not self.no_table and self.target:
             target = self.target
@@ -764,7 +783,12 @@ class AutoCounterApp:
                 text=self.status_message or "没有检测到牌桌，等待游戏窗口…", fg=MUTED
             )
 
-        if s.warnings:
+        if self.start_banner:
+            detail, detail_fg = (
+                "已识别「对局开始」横幅；横幅结束后会用当前手牌、底牌和人数自动建立记牌本。",
+                LIME,
+            )
+        elif s.warnings:
             detail, detail_fg = "识别中：" + "、".join(s.warnings) + "，等下一帧自动重试", AMBER
         elif s.notes:
             detail, detail_fg = "已修正/推测：" + "；".join(s.notes[-2:]), AMBER
@@ -800,6 +824,7 @@ class AutoCounterApp:
         self._last_history_sig = None
         self.target = None
         self.no_table = True
+        self.start_banner = False
         if self.worker is not None and self.worker.is_alive():
             self.worker.reset_deal()
         else:
